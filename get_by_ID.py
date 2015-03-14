@@ -9,35 +9,65 @@ import sys
 # variable used for debugging
 DEBUG = True
 
-# function to load Wikipedia IDs from filein to program
 def load_wiki_ids(filein):
+
+    """ function to load Wikipedia IDs from file to program
+
+        arguments:
+        filein: file containing Wikipedia IDs
+    """
+
     with open(filein) as i:
         return [l.strip() for l in i.readlines()]
 
-# function to extract articles with IDs matching article_ids from corpus_dir to output_dir
 def extract_articles(article_ids, corpus_dir, output_dir):
+
+    """ function to copy articles with matching IDs
+
+        arguments:
+        article_ids: list of article IDs to match against
+        corpus_dir: directory containing extracted Wikipedia corpus
+        output_dir: directory to which files with matching IDs are stored
+    """
+
+    # walk directory structure rooted at corpus
     for path, subdirs, files in os.walk(corpus_dir):
+        # for each file in corpus
         for name in files:
+            # generating path
             f = os.path.join(path, name)
             with open(f) as i:
+                # extracting content
                 content = ''.join(i.readlines())
-            match = re.search('id="([^"]+)"', content) # matching regular expression with Wikipedia header
+            # matching regular expression with Wikipedia header
+            match = re.search('id="([^"]+)"', content)
+            # skipping non matches
             if not match:
                 continue
-            current_id = match.group(1) # extracting current article ID
+            # extracting current article ID
+            current_id = match.group(1)
             if DEBUG:
-                print "File = [%s] - Wiki ID = [%s]" % (f, current_id) # debugging: files read
+                # debugging: files read
+                print "File = [%s] - Wiki ID = [%s]" % (f, current_id)
             if current_id in article_ids:
-                shutil.copy(f, output_dir) # copying matched files to output directory
+                # copying matched files to output directory
+                shutil.copy(f, output_dir)
                 if DEBUG:
-                    print "MATCHED! [%s]" % content # debugging: files matched
+                    # debugging: files matched
+                    print "MATCHED! [%s]" % content
     return 0
 
-# main function
 if __name__ == "__main__":
-    if len(sys.argv) != 4: # clarifying usage
+
+    """ main function
+    """
+
+    # clarifying usage
+    if len(sys.argv) != 4:
         print "Usage: %s <ARTICLE_IDS> <CORPUS_DIR> <OUTPUT_DIR>" % __file__
         sys.exit(1)
     else:
+        # loading IDs from file
         ids = load_wiki_ids(sys.argv[1])
+        # extracting articles by ID
         extract_articles(ids, sys.argv[2], sys.argv[3])
