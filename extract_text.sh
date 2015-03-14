@@ -98,7 +98,7 @@ esac
 # download Wikipedia dump
 URL="http://download.wikimedia.org/"$LANGCODE"wiki/latest/"$LANGCODE"wiki-latest-pages-articles.xml.bz2"
 echo "[CHECK] downloading Wikipedia dump to " $(pwd)
-#wget $URL
+wget $URL
 echo "[CHECK] downloaded Wikipedia dump to " $(pwd)
 
 # create directory to extract text
@@ -110,7 +110,7 @@ else
 fi
 
 # extract files (note: check system path to fact-extractor directory)
-#bzcat "$LANGCODE"wiki-latest-pages-articles.xml.bz2 | fact-extractor/lib/WikiExtractor.py -o extracted
+bzcat "$LANGCODE"wiki-latest-pages-articles.xml.bz2 | fact-extractor/lib/WikiExtractor.py -o extracted
 echo "[CHECK] extracted files"
 
 # create directory to split extraction by article
@@ -122,8 +122,8 @@ else
 fi
 
 # split files and remove headers
-#cat extracted/*/* | sed 's/<doc id="[[:alnum:]]*" url="[[:alnum:]\:\/\.\?\=]*" title="[[:alnum:][:space:]]*">//g' | csplit -z -s -f 'corpus/doc_' - '/</doc>/' {*}
-#sed -i 's/<\/doc>//g' corpus/*
+cat extracted/*/* | sed 's/<doc id="[[:alnum:]]*" url="[[:alnum:]\:\/\.\?\=]*" title="[[:alnum:][:space:]]*">//g' | csplit -z -s -f 'corpus/doc_' - '/</doc>/' {*}
+sed -i 's/<\/doc>//g' corpus/*
 echo "[CHECK] split files"
 
 # extract verbs and sort (note: check system path to tree-tagger directory)
