@@ -123,4 +123,5 @@ fi
 
 # split files and remove headers
 cat extracted/*/* | sed 's/<doc id="[[:alnum:]]*" url="[[:alnum:]\:\/\.\?\=]*" title="[[:alnum:][:space:]]*">//g' | csplit -z -s -f 'corpus/doc_' - '/</doc>/' {*}
+sed -i 's/<\/doc>//g' corpus/*
 echo "[CHECK] split files"
