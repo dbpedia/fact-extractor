@@ -125,3 +125,8 @@ fi
 cat extracted/*/* | sed 's/<doc id="[[:alnum:]]*" url="[[:alnum:]\:\/\.\?\=]*" title="[[:alnum:][:space:]]*">//g' | csplit -z -s -f 'corpus/doc_' - '/</doc>/' {*}
 sed -i 's/<\/doc>//g' corpus/*
 echo "[CHECK] split files"
+
+# extract verbs and sort (note: check system path to tree-tagger directory)
+find corpus -type f -exec bash -c "cat '{}' | tree-tagger/cmd/tree-tagger-"$LANGUAGE" | grep VBZ >> verbs" \;
+sort -u verbs > unique-verbs
+echo "[CHECK] extracted verbs"
