@@ -30,30 +30,16 @@ def extract_articles(article_ids, corpus_dir, output_dir):
         output_dir: directory to which files with matching IDs are stored
     """
 
-    # compiling regular expression to match
-    pattern = re.compile("doc_([0123456789]*)")
-    # walk directory structure rooted at corpus
-    for path, subdirs, files in os.walk(corpus_dir):
-        # for each file in corpus
-        for name in files:
-            # matching regular expression with filename
-            match = pattern.match(name)
-            # skipping non matches
-            if not match:
-                continue
-            # generating path
-            f = os.path.join(path, name)
-            # extracting current article ID
-            current_id = match.group(1)
+    # for each Wiki article ID
+    for current_id in article_ids:
+        f = os.path.join(corpus_dir, 'doc_' + current_id)
+        # checking if file exists
+        if os.path.isfile(f):
+            # copying file
+            shutil.copy(f, output_dir)
             if DEBUG:
-                # debugging: files read
-                print "file = [%s] - Wiki ID = [%s]" % (f, current_id)
-            if current_id in article_ids:
-                # copying matched files to output directory
-                shutil.copy(f, output_dir)
-                if DEBUG:
-                    # debugging: files matched
-                    print "matched [%s]" % (current_id)
+                # debugging: files matched
+                print "[CHECK] matched [%s]" % (current_id)
     return 0
 
 if __name__ == "__main__":
