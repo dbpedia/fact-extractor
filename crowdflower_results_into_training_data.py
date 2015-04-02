@@ -140,27 +140,24 @@ def process_sentence(sentence_id, annotations, lines):
     # whole (i.e. all its tokens must appear in sequence)
     for entity_id, tokens in annotations['entities'].iteritems():
         found = False
-        i = j = punctuation = 0
+        i = j = 0
         while i < len(processed):
             # if we are tagging the LU then grab the infinitive of the verb instead
             # of the actual declined verb
             word = processed[i][2] if entity_id != 'lu' else processed[i][4]
 
-            if word in {',', ';', ':'} and j > 0:
-                punctuation += 1
-            elif tokens[j][0] == word:
+            if tokens[j][0] == word:
                 j += 1
                 if j == len(tokens):
                     found = True
                     break
             else:
-                j = punctuation = 0
+                j = 0
             i += 1
 
         if found:
-            full_tokens = tokens + [tokens[-1]] * punctuation
-            match_start = i - len(tokens) - punctuation + 1
-            for line, (token, tag) in zip(processed[match_start:i + 1], full_tokens):
+            match_start = i - len(tokens) + 1
+            for line, (token, tag) in zip(processed[match_start:i + 1], tokens):
                 line[-1] = tag
 
     return processed
