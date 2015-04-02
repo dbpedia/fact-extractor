@@ -26,8 +26,11 @@ def read_full_results(results_file):
     # Skip gold
     regular = [row for row in results if row['_golden'] != 'true']
     for row in regular:
+        for k, v in row.iteritems():
+            row[k] = v.decode('utf8')
+
         sentence_id = row['id']
-        sentence = h.unescape(row['sentence'].decode('utf-8'))
+        sentence = h.unescape(row['sentence'])
 
         # initialize data structure with sentence, frame, lu and token list
         if not sentence_id in processed:
@@ -37,16 +40,18 @@ def read_full_results(results_file):
             processed[sentence_id]['lu'] = row['lu']
             for n in xrange(0, token_amount):
                 entity = row['orig_token%02d' % n]
-                processed[sentence_id][entity] = {
-                    'judgments': 0,
-                    'answers': list()
-                }
+                if entity:
+                    processed[sentence_id][entity] = {
+                        'judgments': 0,
+                        'answers': list(),
+                        'token_position': n,
+                    }
 
         # update judgments for each token
         for n in xrange(0, token_amount):
             entity = row['orig_token%02d' % n]
             answer = row.get('token%02d' % n)
-            if answer:
+            if answer and entity:
                 processed[sentence_id][entity]['judgments'] += 1
                 processed[sentence_id][entity]['answers'].append(answer)
 
@@ -73,26 +78,35 @@ def set_majority_vote_answer(results_json):
 
 def tag_entities(results):
     """ Creates the IOB tag for each entity found. """
-    for annotations in results.values():
+    for sentence_id, annotations in results.iteritems():
         frame = annotations['frame']
 
-        annotations['entities'] = dict()
-        for fe in annotations.keys():
-            if fe in {'frame', 'lu', 'sentence'}:
-                continue
+        tokens = list()  # list of (token, position, entity)
+        for token, annotation in annotations.iteritems():
+            if token not in {'frame', 'sentence', 'lu'}:
+                fe = annotation.get('majority', 'Nessuno')
+                if fe != 'Nessuno':
+                    tokens.append((token, annotation['token_position'], fe))
+ 
 
-            # skip uncertain answers
-            annotation = annotations[fe].get('majority')
-            if not annotation:
-                continue
+        if not tokens:
+            annotations['entities'] = dict()
+            continue
 
-            # build token label using token position, FE and frame
-            label = '%s_%s' % (fe, frame)
-            iob_tagged = [ (token, '%s-%s' % ('B' if i == 0 else 'I', label.decode('utf-8')))
-                for i, token in enumerate(annotation.split())
-            ]
-            annotations['entities'][fe] = iob_tagged
+        entities = list()
+        sorted_tokens = sorted(tokens, key=lambda x: x[1])  # sort by position
+        for token, previous in zip(sorted_tokens + [None], [None] + sorted_tokens[:-1]):
+            if not previous or previous[1] < token[1] - 1 or token[2] != previous[2]:
+                # first token appearing in sentence or start of entity
+                tag = 'B-%s_%s' % (token[2], frame)
+                entities.append([(token[0], tag)])
+            elif previous[1] == token[1] - 1 and token[2] == previous[2]:
+                # same entity as previous token
+                tag = 'I-%s_%s' % (token[2], frame)
+                entities[-1].append((token[0], tag))
 
+
+        annotations['entities'] = dict((i, e) for i, e in enumerate(entities))
         annotations['entities']['lu'] = [ (token, '%s-LU' % ('B' if i == 0 else 'I'))
             for i, token in enumerate(annotations['lu'].split())
         ]
@@ -105,7 +119,7 @@ def process_sentence(sentence_id, annotations, lines):
     for i, (token, pos, lemma) in enumerate(lines):
         # TODO check if LUs can be more than one token
         processed.append([
-            sentence_id, str(i), token, pos, lemma, annotations['frame'].decode('utf-8'), 'O'
+            sentence_id, str(i), token, pos, lemma, annotations['frame'], 'O'
         ])
 
     # find the entities in the sentence and set iob tags accordingly
