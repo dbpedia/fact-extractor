@@ -9,7 +9,7 @@ import json
 import HTMLParser
 import argparse
 import os
-from collections import Counter
+from collections import Counter, defaultdict
 
 
 def read_full_results(results_file):
@@ -76,7 +76,7 @@ def set_majority_vote_answer(results_json):
                 print "HEADS UP! No majority answer for sentence [%s], FE [%s]" % (k, fe)
 
 
-def tag_entities(results):
+def tag_entities(results, progressive_tagging):
     """ Creates the IOB tag for each entity found. """
     for sentence_id, annotations in results.iteritems():
         frame = annotations['frame']
@@ -96,16 +96,21 @@ def tag_entities(results):
         if not tokens:
             continue
 
+
         entities = list()  # entities cannot be distinguished by name
+        occurrences = defaultdict(lambda: 0 if progressive_tagging else '')
         sorted_tokens = sorted(tokens, key=lambda x: x[1])  # sort by position
+
         for token, previous in zip(sorted_tokens + [None], [None] + sorted_tokens[:-1]):
             if not previous or previous[1] < token[1] - 1 or token[2] != previous[2]:
                 # first token appearing in sentence or start of entity
-                tag = 'B-%s_%s' % (token[2], frame)
+                if progressive_tagging:
+                    occurrences[frame] += 1
+                tag = 'B-%s%s_%s' % (token[2], str(occurrences[frame]), frame)
                 entities.append([(token[0], tag)])
             else:  # if previous[1] == token[1] - 1 and token[2] == previous[2]:
                 # same entity as previous token
-                tag = 'I-%s_%s' % (token[2], frame)
+                tag = 'I-%s%s_%s' % (token[2], str(occurrences[frame]), frame)
                 entities[-1].append((token[0], tag))
 
         annotations['entities'].update((i, e) for i, e in enumerate(entities))
@@ -124,23 +129,30 @@ def process_sentence(sentence_id, annotations, lines):
     # checking for single tokens is not enough, entities have to be matched as a
     # whole (i.e. all its tokens must appear in sequence)
     for entity, tokens in annotations['entities'].iteritems():
+        #if sentence_id == '53': import pdb; pdb.set_trace()
         found = False
-        i = j = 0
+        i = j = punctuation = 0
         while i < len(processed):
             # if we are tagging the LU then grab the infinitive of the verb instead
             # of the actual declined verb
             word = processed[i][2] if entity != 'lu' else processed[i][4]
-            if tokens[j][0] == word:
+
+            if word in {',', ';', ':'}:
+                punctuation += 1
+            elif tokens[j][0] == word:
                 j += 1
                 if j == len(tokens):
                     found = True
                     break
             else:
-                j = 0
+                j = punctuation = 0
             i += 1
 
         if found:
-            for line, (token, tag) in zip(processed[i-len(tokens) + 1:i + 1], tokens):
+            #if sentence_id == '53': import pdb; pdb.set_trace()
+            full_tokens = tokens + [tokens[-1]] * punctuation
+            match_start = i - len(tokens) - punctuation + 1
+            for line, (token, tag) in zip(processed[match_start:i + 1], full_tokens):
                 line[-1] = tag
 
     return processed
@@ -166,7 +178,7 @@ def produce_training_data(annotations, pos_tagged_sentences_dir, debug):
     return output
 
 
-def main(crowdflower_csv, pos_data_dir, output_file, debug):
+def main(crowdflower_csv, pos_data_dir, output_file, progressive_tagging, debug):
     results = read_full_results(crowdflower_csv)
     if debug:
         print 'Results from crowdflower'
@@ -177,7 +189,7 @@ def main(crowdflower_csv, pos_data_dir, output_file, debug):
         print 'Computed majority vote'
         print json.dumps(results, indent=2)
 
-    tag_entities(results)
+    tag_entities(results, progressive_tagging)
     if debug:
         print 'Entities tagged'
         print json.dumps(results, indent=2)
@@ -202,6 +214,9 @@ def create_cli_parser():
     parser.add_argument('--debug', dest='debug', action='store_true')
     parser.add_argument('-d', dest='debug', action='store_true')
     parser.add_argument('--no-debug', dest='debug', action='store_false')
+    parser.add_argument('--progressive-entities', dest='progressive', action='store_true')
+    parser.add_argument('--no-progressive-entities', dest='progressive', action='store_false')
+    parser.add_argument('-p', dest='progressive', action='store_true')
 
     return parser
 
@@ -211,4 +226,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     assert os.path.exists(args.pos_data_dir)
 
-    sys.exit(main(args.crowdflower_csv, args.pos_data_dir, args.output_file, args.debug))
+    sys.exit(main(args.crowdflower_csv, args.pos_data_dir, args.output_file,
+                  args.progressive, args.debug))
