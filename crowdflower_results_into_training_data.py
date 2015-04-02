@@ -38,13 +38,15 @@ def read_full_results(results_file):
             processed[sentence_id]['sentence'] = sentence
             processed[sentence_id]['frame'] = row['frame']
             processed[sentence_id]['lu'] = row['lu']
+
+            processed[sentence_id]['tokens'] = dict()
             for n in xrange(0, token_amount):
                 entity = row['orig_token%02d' % n]
                 if entity:
-                    processed[sentence_id][entity] = {
+                    processed[sentence_id]['tokens'][n] = {
+                        'word': entity,
                         'judgments': 0,
                         'answers': list(),
-                        'token_position': n,
                     }
 
         # update judgments for each token
@@ -52,8 +54,8 @@ def read_full_results(results_file):
             entity = row['orig_token%02d' % n]
             answer = row.get('token%02d' % n)
             if answer and entity:
-                processed[sentence_id][entity]['judgments'] += 1
-                processed[sentence_id][entity]['answers'].append(answer)
+                processed[sentence_id]['tokens'][n]['judgments'] += 1
+                processed[sentence_id]['tokens'][n]['answers'].append(answer)
 
     return processed
 
@@ -61,66 +63,74 @@ def read_full_results(results_file):
 def set_majority_vote_answer(results_json):
     """ Determine the correct entity which corresponds to a given FE """
 
-    for k,v in results_json.iteritems():
-        for fe in v.keys():
-            if fe in {'frame', 'lu', 'sentence'}:
-                continue
-
-            answers_count = Counter(v[fe]['answers'])
-            majority = v[fe]['judgments'] / 2.0
+    for sentence_id, annotations in results_json.iteritems():
+        for token, info in annotations['tokens'].iteritems():
+            answers_count = Counter(info['answers'])
+            majority = info['judgments'] / 2.0
             for answer,freq in answers_count.iteritems():
                 if freq > majority:
-                    v[fe]['majority'] = answer
+                    info['majority'] = answer
 
-            if not v[fe].get('majority'):
-                print "HEADS UP! No majority answer for sentence [%s], FE [%s]" % (k, fe)
+            if not info.get('majority'):
+                print "HEADS UP! No majority answer for sentence [%s], FE [%s]" % (
+                        sentence_id, info['word'])
 
 
-def tag_entities(results, progressive_tagging):
+def tag_entities(sentence_id, annotations, treetagger_output, progressive_tagging):
     """ Creates the IOB tag for each entity found. """
-    for sentence_id, annotations in results.iteritems():
-        frame = annotations['frame']
+    frame = annotations['frame']
 
-        tokens = list()  # list of (token, position, entity)
-        for token, annotation in annotations.iteritems():
-            if token not in {'frame', 'sentence', 'lu'}:
-                fe = annotation.get('majority', 'Nessuno')
-                if fe != 'Nessuno':
-                    tokens.append((token, annotation['token_position'], fe))
+    # find tokens' position based on their index in order to avoid
+    # ambiguity between identical tokens appearing in different FEs
+    sorted_tokens = [token for (position, token) in sorted(annotations['tokens'].iteritems(),
+                                                           key=lambda x: x[0])]
+    j = 0
+    tokens = list()
+    for i, (word, _, _) in enumerate(treetagger_output):
+        token_info = annotations['tokens'][j]
+        if word == token_info['word']:
+            token_info['position'] = i
+            fe = token_info.get('majority', 'Nessuno')
+            if fe != 'Nessuno':
+                tokens.append((token_info['word'], i, fe))
 
-        annotations['entities'] = dict()
-        annotations['entities']['lu'] = [ (token, '%s-LU' % ('B' if i == 0 else 'I'))
-            for i, token in enumerate(annotations['lu'].split())
-        ]
+            j += 1
+            if j == len(sorted_tokens):
+                break
 
-        if not tokens:
-            continue
+    # tag tokens and LU
+    annotations['entities'] = dict()
+    annotations['entities']['lu'] = [ (token, '%s-LU' % ('B' if i == 0 else 'I'))
+        for i, token in enumerate(annotations['lu'].split())
+    ]
 
+    if not tokens:
+        return
 
-        entities = list()  # entities cannot be distinguished by name
-        occurrences = defaultdict(lambda: 0 if progressive_tagging else '')
-        sorted_tokens = sorted(tokens, key=lambda x: x[1])  # sort by position
+    entities = list()  # entities cannot be distinguished by name
+    occurrences = defaultdict(lambda: 0 if progressive_tagging else '')
+    sorted_tokens = sorted(tokens, key=lambda x: x[1])  # sort by position
 
-        for token, previous in zip(sorted_tokens + [None], [None] + sorted_tokens[:-1]):
-            if not previous or previous[1] < token[1] - 1 or token[2] != previous[2]:
-                # first token appearing in sentence or start of entity
-                if progressive_tagging:
-                    occurrences[frame] += 1
-                tag = 'B-%s%s_%s' % (token[2], str(occurrences[frame]), frame)
-                entities.append([(token[0], tag)])
-            else:  # if previous[1] == token[1] - 1 and token[2] == previous[2]:
-                # same entity as previous token
-                tag = 'I-%s%s_%s' % (token[2], str(occurrences[frame]), frame)
-                entities[-1].append((token[0], tag))
+    for token, previous in zip(sorted_tokens + [None], [None] + sorted_tokens[:-1]):
+        if not previous or previous[1] < token[1] - 1 or token[2] != previous[2]:
+            # first token appearing in sentence or start of entity
+            if progressive_tagging:
+                occurrences[token[2]] += 1
+            tag = 'B-%s%s_%s' % (token[2], str(occurrences[token[2]]), frame)
+            entities.append([(token[0], tag)])
+        else:  # if previous[1] == token[1] - 1 and token[2] == previous[2]:
+            # same entity as previous token
+            tag = 'I-%s%s_%s' % (token[2], str(occurrences[token[2]]), frame)
+            entities[-1].append((token[0], tag))
 
-        annotations['entities'].update((i, e) for i, e in enumerate(entities))
+    annotations['entities'].update((i, e) for i, e in enumerate(entities))
+
 
 def process_sentence(sentence_id, annotations, lines):
     """ Processes a sentence by merging tagged words, LU and FEs """
 
     processed = list()
     for i, (token, pos, lemma) in enumerate(lines):
-        # TODO check if LUs can be more than one token
         processed.append([
             sentence_id, str(i), token, pos, lemma, annotations['frame'], 'O'
         ])
@@ -128,8 +138,7 @@ def process_sentence(sentence_id, annotations, lines):
     # find the entities in the sentence and set iob tags accordingly
     # checking for single tokens is not enough, entities have to be matched as a
     # whole (i.e. all its tokens must appear in sequence)
-    for entity, tokens in annotations['entities'].iteritems():
-        #if sentence_id == '53': import pdb; pdb.set_trace()
+    for entity_id, tokens in annotations['entities'].iteritems():
         found = False
         i = j = punctuation = 0
         while i < len(processed):
@@ -137,7 +146,7 @@ def process_sentence(sentence_id, annotations, lines):
             # of the actual declined verb
             word = processed[i][2] if entity != 'lu' else processed[i][4]
 
-            if word in {',', ';', ':'}:
+            if word in {',', ';', ':'} and j > 0:
                 punctuation += 1
             elif tokens[j][0] == word:
                 j += 1
@@ -149,7 +158,6 @@ def process_sentence(sentence_id, annotations, lines):
             i += 1
 
         if found:
-            #if sentence_id == '53': import pdb; pdb.set_trace()
             full_tokens = tokens + [tokens[-1]] * punctuation
             match_start = i - len(tokens) - punctuation + 1
             for line, (token, tag) in zip(processed[match_start:i + 1], full_tokens):
@@ -158,7 +166,7 @@ def process_sentence(sentence_id, annotations, lines):
     return processed
 
 
-def produce_training_data(annotations, pos_tagged_sentences_dir, debug):
+def produce_training_data(annotations, pos_tagged_sentences_dir, progressive_tagging, debug):
     """ Adds to the treetagger output information about frames """
     output = []
     for sentence_id, annotations in annotations.iteritems():
@@ -166,6 +174,12 @@ def produce_training_data(annotations, pos_tagged_sentences_dir, debug):
         # open treetagger output with tagged words
         with(codecs.open(pos_tagged_sentences_dir + sentence_id, 'rb', 'utf-8')) as i:
             lines = [l.strip().split('\t') for l in i.readlines()]
+
+            tag_entities(sentence_id, annotations, lines, progressive_tagging)
+            if debug:
+                print 'Entities tagged'
+                print json.dumps(annotations, indent=2)
+
             processed = process_sentence(sentence_id, annotations, lines)
             output.extend(processed)
 
@@ -189,12 +203,7 @@ def main(crowdflower_csv, pos_data_dir, output_file, progressive_tagging, debug)
         print 'Computed majority vote'
         print json.dumps(results, indent=2)
 
-    tag_entities(results, progressive_tagging)
-    if debug:
-        print 'Entities tagged'
-        print json.dumps(results, indent=2)
-
-    output = produce_training_data(results, pos_data_dir, debug)
+    output = produce_training_data(results, pos_data_dir, progressive_tagging, debug)
 
     output_file.writelines('\t'.join(l).encode('utf-8') + '\n'
                            for l in output
