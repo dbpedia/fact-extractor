@@ -87,30 +87,28 @@ def tag_entities(results):
                 fe = annotation.get('majority', 'Nessuno')
                 if fe != 'Nessuno':
                     tokens.append((token, annotation['token_position'], fe))
- 
+
+        annotations['entities'] = dict()
+        annotations['entities']['lu'] = [ (token, '%s-LU' % ('B' if i == 0 else 'I'))
+            for i, token in enumerate(annotations['lu'].split())
+        ]
 
         if not tokens:
-            annotations['entities'] = dict()
             continue
 
-        entities = list()
+        entities = list()  # entities cannot be distinguished by name
         sorted_tokens = sorted(tokens, key=lambda x: x[1])  # sort by position
         for token, previous in zip(sorted_tokens + [None], [None] + sorted_tokens[:-1]):
             if not previous or previous[1] < token[1] - 1 or token[2] != previous[2]:
                 # first token appearing in sentence or start of entity
                 tag = 'B-%s_%s' % (token[2], frame)
                 entities.append([(token[0], tag)])
-            elif previous[1] == token[1] - 1 and token[2] == previous[2]:
+            else:  # if previous[1] == token[1] - 1 and token[2] == previous[2]:
                 # same entity as previous token
                 tag = 'I-%s_%s' % (token[2], frame)
                 entities[-1].append((token[0], tag))
 
-
-        annotations['entities'] = dict((i, e) for i, e in enumerate(entities))
-        annotations['entities']['lu'] = [ (token, '%s-LU' % ('B' if i == 0 else 'I'))
-            for i, token in enumerate(annotations['lu'].split())
-        ]
-
+        annotations['entities'].update((i, e) for i, e in enumerate(entities))
 
 def process_sentence(sentence_id, annotations, lines):
     """ Processes a sentence by merging tagged words, LU and FEs """
