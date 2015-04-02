@@ -144,7 +144,7 @@ def process_sentence(sentence_id, annotations, lines):
         while i < len(processed):
             # if we are tagging the LU then grab the infinitive of the verb instead
             # of the actual declined verb
-            word = processed[i][2] if entity != 'lu' else processed[i][4]
+            word = processed[i][2] if entity_id != 'lu' else processed[i][4]
 
             if word in {',', ';', ':'} and j > 0:
                 punctuation += 1
