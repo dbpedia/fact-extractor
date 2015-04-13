@@ -10,6 +10,7 @@ import HTMLParser
 import argparse
 import os
 from collections import Counter
+from random import randint
 
 
 def read_full_results(results_file):
@@ -65,6 +66,9 @@ def set_majority_vote_answer(results_json):
             for answer,freq in answers_count.iteritems():
                 if freq > majority:
                     v[fe]['majority'] = answer
+                elif freq == majority:
+                    v[fe]['majority'] = answers_count.keys()[randint(0,1)]
+                    break
 
             if not v[fe].get('majority'):
                 print "HEADS UP! No majority answer for sentence [%s], FE [%s]" % (k, fe)
