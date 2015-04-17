@@ -1,5 +1,5 @@
-#!/opt/local/bin/python
-# -*- coding: utf-8 -*-
+#!/usr/bin/env python
+# -*- encoding: utf-8 -*-
 
 import codecs
 import re
@@ -9,6 +9,7 @@ import json
 import HTMLParser
 import argparse
 import os
+from orderedset import OrderedSet
 from collections import Counter
 
 
@@ -20,13 +21,16 @@ def read_full_results(results_file):
     # TODO csv lib doesn't handle unicode
     results = csv.DictReader(results_file)
     fields = results.fieldnames
-    fe_amount = len([f for f in fields if re.match('fe_name[0-9]$', f)])
+    fe_amount = len([f for f in fields if re.match(r'fe[0-9]{2}$', f)])
 
     # Skip gold
     regular = [row for row in results if row['_golden'] != 'true']
     for row in regular:
+        # Avoid Unicode encode/decode exceptions
+        for k, v in row.iteritems():
+            row[k] = v.decode('utf-8')
         sentence_id = row['id']
-        sentence = h.unescape(row['sentence'].decode('utf-8'))
+        sentence = h.unescape(row['sentence'])
 
         # initialize data structure with sentence, frame, lu and entity list
         if not sentence_id in processed:
@@ -35,17 +39,18 @@ def read_full_results(results_file):
             processed[sentence_id]['frame'] = row['frame']
             processed[sentence_id]['lu'] = row['lu']
             for n in xrange(0, fe_amount):
-                entity = row['orig_fe_name' + str(n)]
-                processed[sentence_id][entity] = {
-                    'judgments': 0,
-                    'answers': list()
-                }
+                entity = row['orig_fe%02d' % n]
+                if entity:
+                    processed[sentence_id][entity] = {
+                        'judgments': 0,
+                        'answers': list()
+                    }
 
         # update judgments for each entity
         for n in xrange(0, fe_amount):
-            entity = row['orig_fe_name' + str(n)]
-            answer = row.get('fe_name' + str(n))
-            if answer:
+            entity = row['orig_fe%02d' % n]
+            answer = row.get('fe%02d' % n)
+            if entity and answer:
                 processed[sentence_id][entity]['judgments'] += 1
                 processed[sentence_id][entity]['answers'].append(answer)
 
@@ -76,25 +81,19 @@ def tag_entities(results):
         frame = annotations['frame']
 
         annotations['entities'] = dict()
-        for fe in annotations.keys():
-            if fe in {'frame', 'lu', 'sentence'}:
+        for entity in annotations.keys():
+            if entity in {'frame', 'lu', 'sentence'}:
                 continue
 
             # skip uncertain answers
-            annotation = annotations[fe].get('majority')
-            if not annotation:
+            annotation = annotations[entity].get('majority')
+            if not annotation or annotation == 'Nessuno':
                 continue
 
-            # build token label using token position, FE and frame
-            label = '%s_%s' % (fe, frame)
-            iob_tagged = [ (token, '%s-%s' % ('B' if i == 0 else 'I', label.decode('utf-8')))
-                for i, token in enumerate(annotation.split())
-            ]
-            annotations['entities'][fe] = iob_tagged
-
-        annotations['entities']['lu'] = [ (token, '%s-LU' % ('B' if i == 0 else 'I'))
-            for i, token in enumerate(annotations['lu'].split())
-        ]
+            # build the entity FE label, using FE name and frame
+            fe_label = 'B-%s_%s' % (annotation, frame)
+            # the entity is an n-gram, regardless of tokenization
+            annotations['entities'][entity] = fe_label
 
 
 def process_sentence(sentence_id, annotations, lines):
@@ -103,34 +102,48 @@ def process_sentence(sentence_id, annotations, lines):
     processed = list()
     for i, (token, pos, lemma) in enumerate(lines):
         # TODO check if LUs can be more than one token
-        processed.append([
-            sentence_id, str(i), token, pos, lemma, annotations['frame'].decode('utf-8'), 'O'
-        ])
-
-    # find the entities in the sentence and set iob tags accordingly
-    # checking for single tokens is not enough, entities have to be matched as a
-    # whole (i.e. all its tokens must appear in sequence)
-    for entity, tokens in annotations['entities'].iteritems():
-        found = False
-        i = j = 0
-        while i < len(processed):
-            # if we are tagging the LU then grab the infinitive of the verb instead
-            # of the actual declined verb
-            word = processed[i][2] if entity != 'lu' else processed[i][4]
-            if tokens[j][0] == word:
-                j += 1
-                if j == len(tokens):
-                    found = True
-                    break
-            else:
+        tag = 'B-LU' if lemma == annotations['lu'] else 'O'
+        for entity in annotations['entities'].keys():
+            if not entity.startswith(token):
+                continue
+            elif entity.startswith(token) and len(entity.split()) > 1:
                 j = 0
-            i += 1
+                entity_check = True
+                for entity_token in entity.split():
+                    if entity_token != lines[i + j][0]:
+                        # entity and lines are not matching
+                        entity_check = False
+                        break
+                    j += 1
+                if entity_check == False:
+                    continue
 
-        if found:
-            for line, (token, tag) in zip(processed[i-len(tokens) + 1:i + 1], tokens):
-                line[-1] = tag
-
-    return processed
+                j = 0
+                while j < len(entity.split()) - 1:
+                    lines.pop(i + j)
+                    j += 1
+                pos = 'ENT'
+                token = entity
+                tag = annotations['entities'][entity]
+                processed.append([
+                    sentence_id, str(i), token, pos, lemma, annotations['frame'], tag
+                ])
+            else:
+                pos = 'ENT'
+                token = entity
+                tag = annotations['entities'][entity]
+                processed.append([
+                    sentence_id, str(i), token, pos, lemma, annotations['frame'], tag
+                ])
+        processed.append([
+            sentence_id, str(i), token, pos, lemma, annotations['frame'], tag
+        ])
+    
+    clean = OrderedSet()
+    for line in processed:
+        clean.add('\t'.join(line))
+        
+    return clean
 
 
 def produce_training_data(annotations, pos_tagged_sentences_dir, debug):
@@ -170,10 +183,8 @@ def main(crowdflower_csv, pos_data_dir, output_file, debug):
         print json.dumps(results, indent=2)
 
     output = produce_training_data(results, pos_data_dir, debug)
-
-    output_file.writelines('\t'.join(l).encode('utf-8') + '\n'
-                           for l in output
-                           if '<strong>' not in l and '</strong>' not in l)
+    for l in output:
+        output_file.write(l.encode('utf-8') + '\n')
 
     return 0
 
