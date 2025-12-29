@@ -10,11 +10,14 @@ import json
 import regex
 import tfidf
 from collections import Counter, OrderedDict
+from lib.stopwords import StopWords
 
-STOPWORDS = ["ad", "al", "allo", "ai", "agli", "all", "agl", "alla", "alle", "con", "col", "coi", "d", "da", "dal", "dallo", "dai", "dagli", "dall", "dagl", "dalla", "dalle", "di", "del", "dello", "dei", "degli", "dell", "degl", "della", "delle", "in", "nel", "nello", "nei", "negli", "nell", "negl", "nella", "nelle", "su", "sul", "sullo", "sui", "sugli", "sull", "sugl", "sulla", "sulle", "per", "tra", "contro", "io", "tu", "lui", "lei", "noi", "voi", "loro", "mio", "mia", "miei", "mie", "tuo", "tua", "tuoi", "tue", "suo", "sua", "suoi", "sue", "nostro", "nostra", "nostri", "nostre", "vostro", "vostra", "vostri", "vostre", "mi", "ti", "ci", "vi", "lo", "la", "li", "le", "gli", "ne", "il", "un", "uno", "una", "ma", "ed", "se", "perché", "anche", "come", "dov", "dove", "che", "chi", "cui", "non", u"più", "quale", "quanto", "quanti", "quanta", "quante", "quello", "quelli", "quella", "quelle", "questo", "questi", "questa", "queste", "si", "tutto", "tutti", "a", "c", "e", "i", "l", "o", "ho", "hai", "ha", "abbiamo", "avete", "hanno", "abbia", "abbiate", "abbiano", u"avrò", "avrai", u"avrà", "avremo", "avrete", "avranno", "avrei", "avresti", "avrebbe", "avremmo", "avreste", "avrebbero", "avevo", "avevi", "aveva", "avevamo", "avevate", "avevano", "ebbi", "avesti", "ebbe", "avemmo", "aveste", "ebbero", "avessi", "avesse", "avessimo", "avessero", "avendo", "avuto", "avuta", "avuti", "avute", "sono", "sei", u"è", "siamo", "siete", "sia", "siate", "siano", u"sarò", "sarai", u"sarà", "saremo", "sarete", "saranno", "sarei", "saresti", "sarebbe", "saremmo", "sareste", "sarebbero", "ero", "eri", "era", "eravamo", "eravate", "erano", "fui", "fosti", "fu", "fummo", "foste", "furono", "fossi", "fosse", "fossimo", "fossero", "essendo", "faccio", "fai", "facciamo", "fanno", "faccia", "facciate", "facciano", u"farò", "farai", u"farà", "faremo", "farete", "faranno", "farei", "faresti", "farebbe", "faremmo", "fareste", "farebbero", "facevo", "facevi", "faceva", "facevamo", "facevate", "facevano", "feci", "facesti", "fece", "facemmo", "faceste", "fecero", "facessi", "facesse", "facessimo", "facessero", "facendo", "s", "sto", "stai", "sta", "stiamo", "stanno", "stia", "stiate", "stiano", u"starò", "starai", u"starà", "staremo", "starete", "staranno", "starei", "staresti", "starebbe", "staremmo", "stareste", "starebbero", "stavo", "stavi", "stava", "stavamo", "stavate", "stavano", "stetti", "stesti", "stette", "stemmo", "steste", "stettero", "stessi", "stesse", "stessimo", "stessero", "stando"]
 
 
-def compute_tfidf_matrix(corpus_dir):
+def compute_tfidf_matrix(corpus_dir, language):
+    sw = set(StopWords.words(language))
+
+
     t = tfidf.tfidf()
     for path, subdirs, files in os.walk(corpus_dir):
         for name in files:
@@ -23,10 +26,10 @@ def compute_tfidf_matrix(corpus_dir):
                 tokens = []
                 for line in i:
                     # Skip <doc> tags
-                    if not regex.match(ur'</?doc', line):
-                        l_tokens = regex.split(ur'[^\p{L}]+', line.lower())
-                        tokens += [token for token in l_tokens
-                                         if token and token not in STOPWORDS]
+                    if not regex.match(r'</?doc', line):
+                        l_tokens = regex.split(r'[^\p{L}]+', line.lower())
+                        tokens += [token for token in l_tokens if token and token not in sw]
+
                 t.addDocument(f, tokens)
     return t
 
@@ -63,6 +66,10 @@ def get_distributions(tokens, tfidf_matrix, threshold):
 
 
 @click.command()
+@click.option('--language', default='english',
+              help='Language for stopword filtering (default: english)')
+
+
 @click.argument('corpus', type=click.Path(exists=True, file_okay=False))
 @click.argument('tokens', type=click.File('r'))
 @click.option('--threshold', '-t', default=0.6)
@@ -71,19 +78,21 @@ def get_distributions(tokens, tfidf_matrix, threshold):
 @click.option('--stdevs-out', type=click.File('w'), default='stdevs.json')
 @click.option('--threshold-rank-out', type=click.File('w'), default='threshold_rank.json')
 @click.option('--tfidf-rank-out', type=click.File('w'), default='tfidf.json')
-def main(corpus, tokens, threshold, dump_tfidf, variance_out, stdevs_out,
-         threshold_rank_out, tfidf_rank_out):
+def main(language, corpus, tokens, threshold, dump_tfidf,
+         variance_out, stdevs_out, threshold_rank_out, tfidf_rank_out):
 
-    print "Loading tokens..."
+
+    print ("Loading tokens...")
     tokens = [token.strip() for token in tokens]
 
-    print "Building TF/IDF matrix against corpus %s ..." % corpus
-    t = compute_tfidf_matrix(corpus)
+    print ("Building TF/IDF matrix against corpus %s ..." % corpus)
+    t = compute_tfidf_matrix(corpus, language)
 
-    print "Computing variance, standard deviation, and ranking"
+
+    print ("Computing variance, standard deviation, and ranking")
     vars, stdevs, threshold_rank, tfidf_ranking = get_distributions(tokens, t, threshold)
 
-    print "Dumping results to JSON ..."
+    print ("Dumping results to JSON ...")
     json.dump(vars, variance_out, indent=2)
     json.dump(stdevs, stdevs_out, indent=2)
     json.dump(threshold_rank, threshold_rank_out, indent=2)
