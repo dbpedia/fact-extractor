@@ -1,3 +1,5 @@
+
+
 # Fact Extractor
 Fact Extraction from Wikipedia Text
 
@@ -99,3 +101,36 @@ Pull requests not complying to these guidelines will be ignored.
 
 ## License
 The source code is under the terms of the [GNU General Public License, version 3](http://www.gnu.org/licenses/gpl.html).
+
+## Installation
+
+### System Dependencies (Linux)
+
+This project depends on Python packages such as `matplotlib` that require
+system-level libraries to be installed on Linux systems. If these dependencies
+are missing, installation via `pip` may fail.
+
+#### Ubuntu / Debian
+```bash
+sudo apt-get update
+sudo apt-get install -y libfreetype6-dev libxft-dev build-essential
+```
+
+#### RedHat / CentOS
+```bash
+sudo yum groupinstall "Development Tools"
+sudo yum install -y freetype-devel libXft-devel
+```
+
+After installing the system dependencies, install the Python requirements:
+
+```bash
+pip install -r requirements.txt
+```
+
+To verify the installation:
+
+```python
+import matplotlib
+print(matplotlib.__version__)
+```
