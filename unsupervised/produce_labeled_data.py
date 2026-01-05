@@ -1,5 +1,10 @@
 #!/usr/bin/env python
 # -*- encoding: utf-8 -*-
+from nltk.corpus import stopwords as nltk_stopwords
+STOPWORDS_LANGUAGE = 'italian'
+STOPWORDS_SET = set(nltk_stopwords.words(STOPWORDS_LANGUAGE))
+
+
 import os
 if __name__ == '__main__' and __package__ is None:
     os.sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -65,8 +70,10 @@ def label_sentence(entity_linking_results, debug, numerical):
                     assigned_fes = []
                     for diz in val:
                         # Filter out linked stopwords
-                        if diz['chunk'].lower() in stopwords.StopWords.words('italian'):
-                            continue
+                        if diz['chunk'].lower() in STOPWORDS_SET:
+                           continue
+
+
 
                         chunk = {
                             'chunk': diz['chunk'],
