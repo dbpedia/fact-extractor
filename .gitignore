@@ -6,3 +6,5 @@
 nlp
 *.csv
 workspace-*/
+# API credentials - NEVER commit this file!
+lib/secrets.py
