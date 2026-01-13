@@ -92,7 +92,7 @@ def generate_missing_report(all_sentences, gold_standard_sentences, sentences_fi
     :return: Report string
     :rtype: str
     """
-    missing_ids = sorted(all_sentences - gold_standard_sentences)
+    missing_ids = sorted(all_sentences - gold_standard_sentences, key=int)
     
     report = []
     report.append("\n" + "="*80)
