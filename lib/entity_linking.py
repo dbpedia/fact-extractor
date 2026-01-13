@@ -13,11 +13,22 @@ import json
 import sys
 import requests
 import os
+import importlib.util
 
 # Import API secrets with helpful error message
 try:
-    import secrets
-except ImportError:
+    # Explicitly load lib/secrets.py from the lib directory
+    spec = importlib.util.spec_from_file_location(
+        "secrets",
+        os.path.join(os.path.dirname(__file__), 'secrets.py')
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError("lib/secrets.py not found")
+    
+    secrets = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(secrets)
+    
+except (ImportError, FileNotFoundError):
     print("\n" + "!"*70)
     print("ERROR: Missing API credentials configuration!")
     print("!"*70)
