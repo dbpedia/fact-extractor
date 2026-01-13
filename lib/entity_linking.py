@@ -13,7 +13,35 @@ import json
 import sys
 import requests
 import os
-import secrets
+import importlib.util
+
+# Import API secrets with helpful error message
+try:
+    # Explicitly load lib/secrets.py from the lib directory
+    spec = importlib.util.spec_from_file_location(
+        "secrets",
+        os.path.join(os.path.dirname(__file__), 'secrets.py')
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError("lib/secrets.py not found")
+    
+    secrets = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(secrets)
+    
+except (ImportError, FileNotFoundError):
+    print("\n" + "!"*70)
+    print("ERROR: Missing API credentials configuration!")
+    print("!"*70)
+    print("\nThe 'lib/secrets.py' file is required to run this script.")
+    print("\nTo set up your API credentials, run one of the following:\n")
+    print("  Option 1 (Interactive):")
+    print("    $ python configure_secrets.py\n")
+    print("  Option 2 (Manual):")
+    print("    1. Copy lib/secrets.py.template to lib/secrets.py")
+    print("    2. Edit lib/secrets.py with your API credentials\n")
+    print("For more information, see the README.md file.\n")
+    print("!"*70 + "\n")
+    sys.exit(1)
 
 # Some soccer-specific words to constrain TWM towards the domain
 SOCCER_WORDS = ' calcio ronaldo attaccante beckham gol totti'
