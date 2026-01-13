@@ -214,7 +214,8 @@ def main(linked_dir, labeled_out, score, core_weight, score_fes, stopwords_langu
     this script is the actual unsupervised approach which produces labeled data
     out of entity linked sentences
     """
-    labeled = process_dir(linked_dir, score_fes, debug, numerical, stopwords_language)
+    # process_dir expects (indir, debug, numerical, stopwords_language)
+    labeled = process_dir(linked_dir, debug, numerical, stopwords_language)
 
     if score:
         for sentence in labeled:
