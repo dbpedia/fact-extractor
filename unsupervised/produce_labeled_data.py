@@ -21,13 +21,14 @@ import click
 NORMALIZER = DateNormalizer()
 
 
-def label_sentence(entity_linking_results, debug, numerical):
+def label_sentence(entity_linking_results, debug, numerical, stopwords_language='italian'):
     """Produce a labeled sentence by comparing the linked entities to the frame definition
 
     :param str entity_linking_results: path to JSON file containing the results of the
                                        entity linking
     :param bool debug: Print debugging information
     :param bool numerical: Normalize numerical FEs
+    :param str stopwords_language: Language for stopwords filtering (default: 'italian')
     :return: labeled data for each sentence
     :rtype: dict
     """
@@ -64,8 +65,8 @@ def label_sentence(entity_linking_results, debug, numerical):
                     core = False
                     assigned_fes = []
                     for diz in val:
-                        # Filter out linked stopwords
-                        if diz['chunk'].lower() in stopwords.StopWords.words('italian'):
+                        # Filter out linked stopwords based on specified language
+                        if diz['chunk'].lower() in stopwords.StopWords.words(stopwords_language):
                             continue
 
                         chunk = {
@@ -172,13 +173,14 @@ def label_sentence(entity_linking_results, debug, numerical):
     return labeled
 
 
-def process_dir(indir, debug, numerical):
+def process_dir(indir, debug, numerical, stopwords_language='italian'):
     """Walk into the input directory and process all the entity linking results,
     creating the labeled data
 
     :param str indir: Path to the directory with the entity linking results
     :param bool debug: Print debugging information
     :param bool numerical: Normalize numerical FEs
+    :param str stopwords_language: Language for stopwords filtering (default: 'italian')
     :return: The labeled data
     :rtype: dict
     """
@@ -186,7 +188,7 @@ def process_dir(indir, debug, numerical):
     for path, subdirs, files in os.walk(indir):
         for name in files:
             f = os.path.join(path, name)
-            labeled = label_sentence(f, debug, numerical)
+            labeled = label_sentence(f, debug, numerical, stopwords_language)
             # Filename is {WIKI_ID}.{SENTENCE_ID}(.{extension})?
             labeled['id'] = '.'.join(name.split('.')[:2])
 
@@ -203,14 +205,16 @@ def process_dir(indir, debug, numerical):
                                             'f-score', '']))
 @click.option('--core-weight', default=2)
 @click.option('--score-fes/--no-score-fes', help='Score individual FEs')
+@click.option('--stopwords-language', default='italian',
+              help='Language for stopwords filtering (default: italian)')
 @click.option('--debug/--no-debug', default=False)
 @click.option('--numerical/--no-numerical', default=True)
-def main(linked_dir, labeled_out, score, core_weight, score_fes, debug, numerical):
+def main(linked_dir, labeled_out, score, core_weight, score_fes, stopwords_language, debug, numerical):
     """
     this script is the actual unsupervised approach which produces labeled data
     out of entity linked sentences
     """
-    labeled = process_dir(linked_dir, score_fes, debug, numerical)
+    labeled = process_dir(linked_dir, score_fes, debug, numerical, stopwords_language)
 
     if score:
         for sentence in labeled:
