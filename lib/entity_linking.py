@@ -13,7 +13,55 @@ import json
 import sys
 import requests
 import os
-import secrets
+
+# Import API secrets with helpful error message
+secrets = None
+try:
+    # Try Python 3.4+ approach first (importlib.util available in 3.4+)
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "secrets",
+            os.path.join(os.path.dirname(__file__), 'secrets.py')
+        )
+        if spec is None or spec.loader is None:
+            raise ImportError("lib/secrets.py not found")
+        
+        secrets = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(secrets)
+    except (ImportError, AttributeError):
+        # Fall back to Python 2.7 / Python 3.4-3.11 compatible approach
+        # (imp module was removed in Python 3.12 per PEP 594)
+        secrets_path = os.path.join(os.path.dirname(__file__), 'secrets.py')
+        if not os.path.exists(secrets_path):
+            raise IOError("lib/secrets.py not found")
+        
+        # Only use imp if Python < 3.12 (where it was removed)
+        if sys.version_info < (3, 12):
+            import imp
+            secrets = imp.load_source('secrets', secrets_path)
+        else:
+            # For Python 3.12+, use importlib.machinery as fallback
+            import importlib.machinery
+            loader = importlib.machinery.SourceFileLoader('secrets', secrets_path)
+            spec = importlib.util.spec_from_loader('secrets', loader)
+            secrets = importlib.util.module_from_spec(spec)
+            loader.exec_module(secrets)
+    
+except (IOError, OSError, ImportError):
+    print("\n" + "!"*70)
+    print("ERROR: Missing API credentials configuration!")
+    print("!"*70)
+    print("\nThe 'lib/secrets.py' file is required to run this script.")
+    print("\nTo set up your API credentials, run one of the following:\n")
+    print("  Option 1 (Interactive):")
+    print("    $ python configure_secrets.py\n")
+    print("  Option 2 (Manual):")
+    print("    1. Copy lib/secrets.py.template to lib/secrets.py")
+    print("    2. Edit lib/secrets.py with your API credentials\n")
+    print("For more information, see the README.md file.\n")
+    print("!"*70 + "\n")
+    sys.exit(1)
 
 # Some soccer-specific words to constrain TWM towards the domain
 SOCCER_WORDS = ' calcio ronaldo attaccante beckham gol totti'
