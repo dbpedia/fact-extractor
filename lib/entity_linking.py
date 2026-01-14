@@ -17,7 +17,7 @@ import os
 # Import API secrets with helpful error message
 secrets = None
 try:
-    # Try Python 3 approach first (importlib.util available in 3.4+)
+    # Try Python 3.4+ approach first (importlib.util available in 3.4+)
     try:
         import importlib.util
         spec = importlib.util.spec_from_file_location(
@@ -30,13 +30,23 @@ try:
         secrets = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(secrets)
     except (ImportError, AttributeError):
-        # Fall back to Python 2 compatible approach
+        # Fall back to Python 2.7 / Python 3.4-3.11 compatible approach
+        # (imp module was removed in Python 3.12 per PEP 594)
         secrets_path = os.path.join(os.path.dirname(__file__), 'secrets.py')
         if not os.path.exists(secrets_path):
             raise IOError("lib/secrets.py not found")
         
-        import imp
-        secrets = imp.load_source('secrets', secrets_path)
+        # Only use imp if Python < 3.12 (where it was removed)
+        if sys.version_info < (3, 12):
+            import imp
+            secrets = imp.load_source('secrets', secrets_path)
+        else:
+            # For Python 3.12+, use importlib.machinery as fallback
+            import importlib.machinery
+            loader = importlib.machinery.SourceFileLoader('secrets', secrets_path)
+            spec = importlib.util.spec_from_loader('secrets', loader)
+            secrets = importlib.util.module_from_spec(spec)
+            loader.exec_module(secrets)
     
 except (IOError, OSError, ImportError):
     print("\n" + "!"*70)
