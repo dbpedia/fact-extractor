@@ -13,22 +13,32 @@ import json
 import sys
 import requests
 import os
-import importlib.util
 
 # Import API secrets with helpful error message
+secrets = None
 try:
-    # Explicitly load lib/secrets.py from the lib directory
-    spec = importlib.util.spec_from_file_location(
-        "secrets",
-        os.path.join(os.path.dirname(__file__), 'secrets.py')
-    )
-    if spec is None or spec.loader is None:
-        raise ImportError("lib/secrets.py not found")
+    # Try Python 3 approach first (importlib.util available in 3.4+)
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "secrets",
+            os.path.join(os.path.dirname(__file__), 'secrets.py')
+        )
+        if spec is None or spec.loader is None:
+            raise ImportError("lib/secrets.py not found")
+        
+        secrets = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(secrets)
+    except (ImportError, AttributeError):
+        # Fall back to Python 2 compatible approach
+        secrets_path = os.path.join(os.path.dirname(__file__), 'secrets.py')
+        if not os.path.exists(secrets_path):
+            raise IOError("lib/secrets.py not found")
+        
+        import imp
+        secrets = imp.load_source('secrets', secrets_path)
     
-    secrets = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(secrets)
-    
-except (ImportError, FileNotFoundError):
+except (IOError, OSError, ImportError):
     print("\n" + "!"*70)
     print("ERROR: Missing API credentials configuration!")
     print("!"*70)
