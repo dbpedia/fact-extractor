@@ -14,6 +14,8 @@ import sys
 import requests
 import os
 import secrets
+import hashlib
+import shelve
 
 # Some soccer-specific words to constrain TWM towards the domain
 SOCCER_WORDS = ' calcio ronaldo attaccante beckham gol totti'
@@ -61,6 +63,43 @@ NEX_DATA = {
     'include': 'types'
     }
 ### END API parameters
+
+# Cache configuration
+CACHE_DIR = os.path.join(os.path.abspath(os.path.dirname(__file__)), '.cache')
+if not os.path.exists(CACHE_DIR):
+    try:
+        os.makedirs(CACHE_DIR)
+    except OSError:
+        pass
+CACHE_DB = os.path.join(CACHE_DIR, 'linking_cache')
+
+
+def get_cache_key(text, service, **kwargs):
+    """Generate a unique fingerprint for a request."""
+    params = sorted(kwargs.items())
+    key_src = text.encode('utf-8') + service.encode('utf-8') + str(params).encode('utf-8')
+    return hashlib.md5(key_src).hexdigest()
+
+
+def get_cached_result(key):
+    """Retrieve result from disk cache."""
+    try:
+        db = shelve.open(CACHE_DB)
+        res = db.get(key)
+        db.close()
+        return res
+    except Exception:
+        return None
+
+
+def set_cached_result(key, result):
+    """Save result to disk cache."""
+    try:
+        db = shelve.open(CACHE_DB)
+        db[key] = result
+        db.close()
+    except Exception:
+        pass
 
 
 def twm_link_articles(raw_articles):
@@ -114,8 +153,8 @@ def twm_extract_entities(twm_json, disambiguation, debug):
             entity['end'] = span['end']
             entities.append(entity)
             if debug:
-                print 'EXTRACTED ENTITY:'
-                print entity
+                print('EXTRACTED ENTITY:')
+                print(entity)
     return entities
 
 
@@ -128,7 +167,20 @@ def twm_link(text, disambiguation, debug):
     :return: The entities extracted
     :rtype: list
     """
+    # Check cache first
+    cache_params = {
+        'disambiguation': disambiguation,
+        'min_weight': TWM_DATA.get('min_weight', 0.25)
+    }
+    key = get_cache_key(text, 'twm', **cache_params)
+    cached = get_cached_result(key)
+    if cached is not None:
+        if debug:
+            print('CACHE HIT: %s...' % text[:50])
+        return cached
+
     #  Constrain the context to the soccer domain by appending dummy words
+    original_text = text
     text += SOCCER_WORDS
     TWM_DATA['text'] = text
     response = None
@@ -141,13 +193,16 @@ def twm_link(text, disambiguation, debug):
             pass
 
     if debug:
-        print 'URL SENT:'
-        print r.url
-        print 'TEXT SENT:'
-        print text
-        print 'THE WIKI MACHINE RESPONSE:'
-        print response
-    return twm_extract_entities(response, disambiguation, debug)
+        print('URL SENT:')
+        print(r.url)
+        print('TEXT SENT:')
+        print(text)
+        print('THE WIKI MACHINE RESPONSE:')
+        print(response)
+    
+    results = twm_extract_entities(response, disambiguation, debug)
+    set_cached_result(key, results)
+    return results
 
 
 def nex_link(text):
@@ -157,11 +212,23 @@ def nex_link(text):
     :return: The entities extracted
     :rtype: list
     """
+    # Check cache first
+    cache_params = {
+        'min_confidence': NEX_DATA.get('min_confidence', 0.1)
+    }
+    key = get_cache_key(text, 'nex', **cache_params)
+    cached = get_cached_result(key)
+    if cached is not None:
+        return cached
+
     NEX_DATA['text'] = text
     r = requests.post(NEX_URL, data=NEX_DATA)
-    print r.json()
-    print text
-    return nex_extract_entities(r.json())
+    print(r.json())
+    print(text)
+    
+    results = nex_extract_entities(r.json())
+    set_cached_result(key, results)
+    return results
 
 
 def nex_extract_entities(nex_response_json):
