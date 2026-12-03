@@ -27,6 +27,15 @@ class StopWords(object):
 
 
     @classmethod
+    def languages(self):
+        """ Returns the list of languages with a stopword list
+
+        :return: Supported language names
+        :rtype: list
+        """
+        return sorted(self._language_to_file_mapping)
+
+    @classmethod
     def words(self, language):
         """ Returns a list of stop words for a specified language
 
