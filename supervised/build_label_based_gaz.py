@@ -46,7 +46,7 @@ def write_gaz(entries, outfile='gaz.tsv'):
     """Write a gazetteer file where each feature is a DBpedia class"""
     with codecs.open(outfile, 'wb', 'utf-8') as o:
         for feature, entries in entries.iteritems():
-            o.write('%s\t%s' % (feature.upper(), '\t'.join([entry.lower() for entry in entries])))
+            o.write('%s\t%s\n' % (feature.upper(), '\t'.join([entry.lower() for entry in entries])))
     return 0
 
 
