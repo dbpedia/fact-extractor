@@ -47,7 +47,7 @@ $ pip install -r requirements.txt
 - Request access to a supported entity linking API:
     - [The Wiki Machine](mailto:giuliano@fbk.eu)
     - [Dandelion API](https://dandelion.eu/accounts/register/?next=/docs/api/datatxt/nex/getting-started/)
-- Put your API credentials into a new file `lib/secrets.py` as follows:
+- Put your API credentials into a new file `lib/secrets.py` (copy the template: `cp lib/secrets.py.example lib/secrets.py`; the real file is git-ignored) as follows:
 ```
 # For The Wiki Machine
 TWM_URL = 'your service URL'

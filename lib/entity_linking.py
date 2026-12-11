@@ -13,7 +13,20 @@ import json
 import sys
 import requests
 import os
-import secrets
+try:
+    import secrets
+    # On Python 3 a missing lib/secrets.py falls back to the stdlib
+    # `secrets` module, which has none of these attributes.
+    _REQUIRED = ('TWM_URL', 'TWM_APPID', 'TWM_APPKEY',
+                 'NEX_URL', 'NEX_APPID', 'NEX_APPKEY')
+    _missing = [name for name in _REQUIRED if not hasattr(secrets, name)]
+    if _missing:
+        raise ImportError('missing: %s' % ', '.join(_missing))
+except ImportError:
+    sys.exit('lib/secrets.py not found or incomplete. Copy the template '
+             '(cp lib/secrets.py.example lib/secrets.py) and fill in your '
+             'entity-linking API credentials; see the README "Get Ready" '
+             'section.')
 
 # Some soccer-specific words to constrain TWM towards the domain
 SOCCER_WORDS = ' calcio ronaldo attaccante beckham gol totti'

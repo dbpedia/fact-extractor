@@ -6,3 +6,4 @@
 nlp
 *.csv
 workspace-*/
+lib/secrets.py
