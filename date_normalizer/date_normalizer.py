@@ -24,7 +24,7 @@ class DateNormalizer(object):
     def __init__(self):
         path = os.path.join(os.path.dirname(__file__), 'regexes.yml')
         with open(path) as f:
-            specs = yaml.load(f)
+            specs = yaml.safe_load(f)
 
         self._meta_init(specs)
         basic_r = {name: pattern for name, pattern in self.meta_vars.iteritems()}
@@ -147,7 +147,7 @@ def normalize_numerical_fes(sentence_id, tokens):
 
 if __name__ == '__main__':
     with open('tests.yml') as f:
-        test_cases = yaml.load(f)
+        test_cases = yaml.safe_load(f)
 
     d = DateNormalizer()
     for text, expected in test_cases.iteritems():
