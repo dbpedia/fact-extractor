@@ -5,8 +5,26 @@ from date_normalizer import DateNormalizer
 
 
 class NormalizerWrapper(DateNormalizer):
-    """ Wrapper for the date normalizer """
+    """ Wrapper for the date normalizer
 
+    Pyro4 >= 4.46 only serves methods explicitly marked with
+    ``@Pyro4.expose`` (``REQUIRE_EXPOSE`` defaults to True), whereas
+    the previously pinned 4.39 served every public method. The Java
+    classifier calls ``normalize_one`` and ``normalize_many`` over
+    RPC, so both are exposed here; nothing else is.
+    """
+
+    @Pyro4.expose
+    def normalize_one(self, expression):
+        """ Wraps :meth:`date_normalizer.date_normalizer.DateNormalizer.normalize_one`
+
+        :param str expression: The expression to normalize
+        :return: Tuple with (start, end), category, result
+        :rtype: tuple
+        """
+        return super(NormalizerWrapper, self).normalize_one(expression)
+
+    @Pyro4.expose
     def normalize_many(self, expression):
         """ Wraps :meth:`date_normalizer.date_normalizer.DateNormalizer.normalize_many`
         because it is not possible to serialize generators

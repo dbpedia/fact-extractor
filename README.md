@@ -41,6 +41,9 @@ would produce statements (triples) like:
 ```
 $ pip install -r requirements.txt
 ```
+  The requirements use minimum versions that install on current Python
+  releases; matplotlib ships prebuilt wheels, so no system freetype
+  development packages are needed.
 - Install the third party dependencies:
     - [TreeTagger](http://www.cis.uni-muenchen.de/~schmid/tools/TreeTagger/)
     - [libsvm](http://www.csie.ntu.edu.tw/~cjlin/libsvm/)
